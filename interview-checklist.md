@@ -35,11 +35,11 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1.
-2.
+1.  
+2. First we check the given query in handbook to find the best match. Based on that we call gemini through it's api key
 3.
-4.
+4. Exponential backoff
 5.
 6.
-7.
+7. 688 tokens 7.5 seconds
 8.
