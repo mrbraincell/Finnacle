@@ -130,3 +130,15 @@ Ran pytest: 6 passed, 1 skipped. Verified parsing: 12 rules found (FIN-001, FIN-
 **Done:** Updated guide-state.md to Finish stage. Preparing to stage files and check for leaked keys.
 
 **Decision:** Ready to stage, verify, and commit.
+
+## Finish (complete), 2026-12-05T17:10:17Z
+**Student said:** (continuing from previous message)
+
+**Done:**
+- Staged all files with git add -A
+- Checked for API keys: `git grep --cached -lE "AIza[0-9A-Za-z_-]{30}|lsv2_[a-z]{2}_"` found nothing (exit code 1 = no matches)
+- Staged files: build_index.py, handbook_search.py, and 7 guide-docs files
+- Committed with message "Module 2: answers from the handbook" (commit 4043635)
+- 9 files changed, 831 insertions(+), 3 deletions(-)
+
+**Decision:** Module 2 complete. All files committed. RAG implementation with citation verification is ready.

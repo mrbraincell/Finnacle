@@ -1,7 +1,7 @@
 # Guide State
 
-**Current stage:** Finish (ready for commit)
-**Completed stages:** Start, Requirements, Execution Plan, Code Generation Plan, Code and Test Run
+**Current stage:** Finish - Complete
+**Completed stages:** Start, Requirements, Execution Plan, Code Generation Plan, Code and Test Run, Finish
 
 ## Stages
 - [x] Start
@@ -9,4 +9,4 @@
 - [x] Execution plan
 - [x] Code generation plan
 - [x] Code and test run
-- [ ] Finish
+- [x] Finish
