@@ -98,7 +98,7 @@ If the handbook index is empty or the search returns no results, what should `se
 
 **Reasoning:** Empty list is the simplest API, and the handler is already designed to handle it gracefully.
 
-[Answer]: AA
+[Answer]: A
 
 ---
 
