@@ -155,3 +155,10 @@ Follow the classroom G.U.I.D.E. workflow in `.kiro/steering/`. Before you write 
 
 **Decision:** Code and tests complete. Moving to Finish stage - updating guide-state.md and audit.md, then staging files for commit.
 
+## Finish - Completed, 2026-12-06T13:06:47Z
+**Student said:** (Approved commit)
+
+**Done:** Updated guide-state.md and audit.md. Staged 9 files (agent.py, guard.py, 7 guide-docs). Key check found nothing. Committed with message "Module 3b: the guard and the agent" (commit 4c42e66).
+
+**Decision:** Module 3b complete.
+
