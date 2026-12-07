@@ -23,6 +23,11 @@ env/
 # UV cache
 .uv/
 
+# ChromaDB index (Module 2)
+chroma_data/
+chroma.sqlite3
+*.parquet
+
 # IDE
 .vscode/
 .idea/
@@ -33,3 +38,10 @@ env/
 # OS
 .DS_Store
 Thumbs.db
+
+# Claims database (Module 4)
+data/claims.db
+data/claims.db-journal
+
+# Signing key for approval links (Module 5); the desk creates it
+data/approval.key

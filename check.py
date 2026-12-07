@@ -19,7 +19,8 @@ def check_env_settings():
         "GEMINI_API_KEY",
         "LANGSMITH_API_KEY",
         "LANGSMITH_TRACING",
-        "LANGSMITH_PROJECT"
+        "LANGSMITH_PROJECT",
+        "APP_NOW"
     ]
     
     missing = []
@@ -52,7 +53,7 @@ def check_chat_page():
             print(f"FAIL: GET / returned status {response.status_code}")
             return False
             
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         print(f"FAIL: Chat page check error: {e}")
         return False
 
@@ -88,7 +89,7 @@ def check_employees_endpoint():
         print("PASS: GET /api/employees returns staff list")
         return True
         
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         print(f"FAIL: Employees endpoint check error: {e}")
         return False
 
@@ -134,7 +135,7 @@ def check_chat_endpoint():
         print("PASS: POST /api/chat returns reply, steps, usage")
         return True
         
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         print(f"FAIL: Chat endpoint check error: {e}")
         return False
 
@@ -201,9 +202,35 @@ def check_handler_function():
             print("FAIL: handle() did not return a reply")
             return False
             
-    except Exception as e:
+    except (Exception, SystemExit) as e:
         print(f"FAIL: handle() test failed: {e}")
         return False
+
+
+def check_handbook_index():
+    """Check that ChromaDB handbook index exists (Module 2)."""
+    index_path = Path("chroma_data")
+    
+    if index_path.exists() and index_path.is_dir():
+        print("PASS: Handbook index exists")
+        return True
+    else:
+        print("FAIL: Handbook index not found. Run: uv run build_index.py")
+        return False
+
+
+def check_approval_key_ignored():
+    """Check that the Module 5 signing key is kept out of Git (reads .gitignore only, never the key)."""
+    try:
+        lines = [line.strip() for line in Path(".gitignore").read_text(encoding="utf-8").splitlines()]
+    except OSError:
+        print("FAIL: .gitignore not found")
+        return False
+    if "data/approval.key" in lines:
+        print("PASS: data/approval.key is listed in .gitignore")
+        return True
+    print("FAIL: data/approval.key is not listed in .gitignore")
+    return False
 
 
 def main():
@@ -216,12 +243,14 @@ def main():
         ("Gemini API", check_gemini_api),
         ("LangSmith Tracing", check_langsmith_tracing),
         ("Handler Function", check_handler_function),
+        ("Handbook Index (Module 2)", check_handbook_index),
+        ("Signing Key Ignored (Module 5)", check_approval_key_ignored),
     ]
     
     results = []
     
     print("=" * 60)
-    print("FinnacleDesk Module 1 - Setup Verification")
+    print("FinnacleDesk - Setup Verification")
     print("=" * 60)
     print()
     

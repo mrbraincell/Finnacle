@@ -1,125 +1,128 @@
-"""Message handler - bridges server/CLI and AI client."""
+"""The desk's message handler. Given: you don't need to change this file.
 
+handle() is called by the chat page's server (main.py) and by ask.py. For each message it:
+1. checks who is asking against data/employees.csv;
+2. an attached receipt photo starts a claim (Module 4, receipt_flow.py);
+3. asks guard.refusal_for() whether to refuse, before any AI call;
+4. a reply to a waiting claim confirms, corrects or cancels it (Module 4);
+5. otherwise runs agent.answer() with a fresh MCP connection (mcp_runtime.run_with_mcp);
+6. adds the handbook citations and confidence from Module 2.
+"""
+
+import csv
 import logging
-from gemini_client import call_gemini, GeminiAPIError
+import re
+import time
+from pathlib import Path
 
-# Configure logging
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+from dotenv import load_dotenv
+from langsmith import traceable
+
+import agent
+import guard
+import receipt_flow
+from mcp_runtime import run_with_mcp
+
+load_dotenv()
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-# System instruction for Gemini
-SYSTEM_INSTRUCTION = (
-    "You are FinnacleDesk, the FinWorks employee service desk assistant. "
-    "Be helpful, concise and professional. Don't pretend to have access to internal systems. "
-    "Keep answers short."
-)
+PROJECT_FOLDER = Path(__file__).parent.absolute()
+RULE_ID = re.compile(r"\b[A-Z]+-\d{3}\b")
+FINANCE_TEAM_REPLY = "I couldn't answer that here. Please contact the Finance team."
 
 
+def _employee(employee_id: str) -> dict | None:
+    with open(PROJECT_FOLDER / "data" / "employees.csv", encoding="utf-8", newline="") as f:
+        return next((row for row in csv.DictReader(f) if row["employee_id"] == employee_id), None)
+
+
+def _refusal(title: str, reason: str) -> dict:
+    """A refusal: one refusal step, no AI call and no tool call."""
+    return {"reply": "", "steps": [{"kind": "refusal", "title": title, "detail": reason}],
+            "refusal": {"title": title, "reason": reason}}
+
+
+def _add_citations(response: dict, tool_results: list) -> None:
+    """Module 2: show only the handbook rules the answer cites, and how sure the desk is.
+
+    - The answer cites rules that the search found: those rules become the sources, and the
+      confidence is "verified" if the best of them matches well (0.7 or more), else "partial".
+    - The search ran but the answer cites none of its rules (for example an off-topic question):
+      no sources, and the confidence is "unsure", which the page shows as "Not covered".
+    """
+    found = {}
+    for result in tool_results:
+        if result["name"] == "search_handbook" and isinstance(result["data"], list):
+            for p in result["data"]:
+                if p["rule_id"] not in found or p["score"] > found[p["rule_id"]]["score"]:
+                    found[p["rule_id"]] = p
+    if not found:
+        return
+    cited_ids = dict.fromkeys(i for i in RULE_ID.findall(response["reply"]) if i in found)
+    cited = sorted((found[i] for i in cited_ids), key=lambda p: p["score"], reverse=True)
+    if not cited:
+        best = max(p["score"] for p in found.values())
+        response["confidence"] = {"level": "unsure", "score": round(best, 2),
+                                  "note": "The answer cites no handbook rule."}
+        return
+    response["citations"] = [{"id": p["rule_id"], "title": p["title"], "text": p["text"],
+                              "source": p["source"], "score": round(p["score"], 2)} for p in cited]
+    top = cited[0]["score"]
+    response["confidence"] = {"level": "verified" if top >= 0.7 else "partial", "score": round(top, 2)}
+
+
+def _trace_inputs(inputs: dict) -> dict:
+    message, asker = inputs.get("message") or {}, inputs.get("asker") or {}
+    return {"text": message.get("text", ""), "employee_id": asker.get("employee_id")}
+
+
+@traceable(run_type="chain", name="finnacledesk_message", process_inputs=_trace_inputs)
 def handle(message: dict, asker: dict) -> dict:
-    """
-    Handle a message from the chat interface or CLI.
-    
-    Args:
-        message: dict with keys:
-            - text: The user's message text
-            - history: List of previous conversation turns (unused in Module 1)
-            - image: Base64 image data or None
-            - image_mime: Image MIME type or None
-        asker: dict with keys:
-            - employee_id: Employee ID (e.g., "E012")
-            - name: Employee name
-            
-    Returns:
-        dict with keys:
-            - reply: The response text
-            - steps: List of processing steps taken
-            - usage: Token usage and timing (omitted on errors before Gemini call)
-    """
-    logger.info(f"Handling message from {asker.get('name', 'Unknown')} ({asker.get('employee_id', 'Unknown')})")
-    
-    # Check for image attachment - politely reject
-    if message.get("image"):
-        logger.info("Message contains image - rejecting politely")
-        return {
-            "reply": "I can only handle text messages for now. Please send your question as text.",
-            "steps": [
-                {
-                    "kind": "refusal",
-                    "title": "Image not supported",
-                    "detail": "Module 1 supports text only"
-                }
-            ]
-        }
-    
-    message_text = message.get("text", "")
-    if not message_text.strip():
-        logger.warning("Empty message received")
-        return {
-            "reply": "I didn't receive any message. Please type your question.",
-            "steps": [
-                {
-                    "kind": "check",
-                    "title": "Empty message"
-                }
-            ]
-        }
-    
-    # Call Gemini (Module 1: current message only, history unused)
+    """Answer one message. Returns reply, steps and usage, plus refusal or citations when they apply."""
+    text = (message.get("text") or "").strip()
+    if not text and not message.get("image"):
+        return {"reply": "Please type your question.", "steps": [{"kind": "check", "title": "Empty message"}]}
+
+    asker_id = asker.get("employee_id", "")
+    employee = _employee(asker_id)
+    if employee is None:
+        return _refusal("Unknown employee", f"{asker_id} is not in the staff list.")
+
+    if message.get("image"):  # Module 4: a receipt photo starts a claim
+        return receipt_flow.handle_image(message, employee)
+
+    refusal = guard.refusal_for(text, asker_id)
+    if refusal:
+        logger.info("Refused before any AI call: %s", refusal["title"])
+        return _refusal(refusal["title"], refusal["reason"])
+
+    waiting = receipt_flow.handle_waiting(text, employee)  # Module 4: confirm, correct or cancel
+    if waiting is not None:
+        return waiting
+
+    start = time.time()
     try:
-        result = call_gemini(message_text, SYSTEM_INSTRUCTION)
-        
-        reply = result["reply"]
-        duration = result["duration"]
-        tokens = result["usage_metadata"]
-        
-        # Build response
-        response = {
-            "reply": reply,
-            "steps": [
-                {
-                    "kind": "ai",
-                    "title": "Asked Gemini",
-                    "seconds": round(duration, 2),
-                    "tokens": tokens["total_tokens"]
-                }
-            ],
-            "usage": {
-                "ai_calls": 1,
-                "input_tokens": tokens["input_tokens"],
-                "output_tokens": tokens["output_tokens"],
-                "total_tokens": tokens["total_tokens"],
-                "seconds": round(duration, 2)
-            }
-        }
-        
-        logger.info(f"Successfully generated reply: {tokens['total_tokens']} tokens")
-        return response
-        
-    except GeminiAPIError as e:
-        # Gemini call failed after retries
-        logger.error(f"Gemini API error: {e}")
-        return {
-            "reply": "I apologize, but I'm having trouble connecting right now. Please try again in a moment.",
-            "steps": [
-                {
-                    "kind": "ai",
-                    "title": "AI call failed after 3 retries",
-                    "detail": "Connection issue"
-                }
-            ]
-            # Note: usage field omitted on error
-        }
+        result = run_with_mcp(lambda session: agent.answer(session, text, asker_id))
     except Exception as e:
-        # Unexpected error
-        logger.error(f"Unexpected error in handler: {e}", exc_info=True)
-        return {
-            "reply": "I encountered an unexpected issue. Please try again.",
-            "steps": [
-                {
-                    "kind": "check",
-                    "title": "Internal error",
-                    "detail": "Unexpected issue occurred"
-                }
-            ]
-            # Note: usage field omitted on error
-        }
+        logger.error("The agent failed: %s", e, exc_info=True)
+        return {"reply": "Sorry, something went wrong on my side. Please try again.",
+                "steps": [{"kind": "check", "title": "Internal error"}]}
+
+    response = {
+        "reply": result.get("reply") or FINANCE_TEAM_REPLY,
+        "steps": result.get("steps", []),
+        "usage": {
+            "ai_calls": result.get("ai_calls", 0),
+            "input_tokens": result.get("input_tokens", 0),
+            "output_tokens": result.get("output_tokens", 0),
+            "total_tokens": result.get("total_tokens", 0),
+            "seconds": round(time.time() - start, 2),
+        },
+    }
+    _add_citations(response, result.get("tool_results", []))
+    reminder = receipt_flow.reminder_for(asker_id)  # a claim still waiting for this employee
+    if reminder:
+        response["reply"] += f"\n\n{reminder}"
+        response["choices"] = list(receipt_flow.CLAIM_CHOICES)
+    return response
