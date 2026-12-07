@@ -47,4 +47,4 @@ For each question, write two or three sentences in your own words, with one real
 
 7.  688 tokens 7.5 seconds for module 1 queries. For 2 queried it costs approx 1200 tokens and 15 seconds. For queries that are incorrect i.e. restricted w help of rules it took 520 tokens and 15s.
 
-8. 
+8. For module 1 I connected my project to make it call gemini through gemini api key. IN module 2 we implemented RAG. Module 3a we implemented the claims tool. module 3b we implemented the guard and the agent with the help of langgraphs. Module 4 we implemented deciding claim in a code, the system will review the request and if it doesn't meet the available criterion it passes it to the manager for review. For module 5 we made the manager side functional, i.e. the manager can review the claim and approve or reject; the result cannot be modified as it has been secured with a signature. For module 6 we implemented evals in Continuous integration.
