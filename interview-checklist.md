@@ -35,11 +35,16 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1.
-2.
-3.
-4.
-5.
-6.
-7.
-8.
+1. The chat page which works with the help of gemini api key to handle queries. It can check users claims and return values after module 3a. In module 3b we implemented rules which the model would follow so as to reduce the wastage of tokens.
+
+2. First we check the given query in handbook to find the best match. Based on that we call gemini through it's api key
+3. It is given the tool call with no employee id and just the context so that there's no chance of attack or data manipulation. Agent cannot allow users to access data of other users. It cannot answer the questions outside it's knowledgebase so only finworks related questions.
+
+4. Exponential backoff is implemented for this.
+
+5. Only the context goes into the model as input. The model is given a structured data for the list of claims.
+6. For module 3b we use graphs and for module 3a we implement a searching and sorting module so timsort and langgraphs. 
+
+7.  688 tokens 7.5 seconds for module 1 queries. For 2 queried it costs approx 1200 tokens and 15 seconds. For queries that are incorrect i.e. restricted w help of rules it took 520 tokens and 15s.
+
+8. 
