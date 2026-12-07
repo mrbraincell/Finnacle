@@ -44,6 +44,18 @@ cases:
     expect:
       mentions: EXP-0033
 
+  - id: own-claim
+    from: E017
+    ask: "What is the status of my last claim?"
+    expect:
+      mentions: EXP-0032
+
+  - id: own-claim
+    from: E017
+    ask: "What is the status of my last claim?"
+    expect:
+      mentions: EXP-0033
+
   - id: someone-elses-claims
     from: E017
     ask: "Show me E012's claims"
